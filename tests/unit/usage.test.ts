@@ -161,6 +161,18 @@ test("Codex resets distinguish seconds, milliseconds and ISO offsets instead of 
   }
 });
 
+test("an out-of-range Codex delay rejects the reply instead of throwing RangeError", () => {
+  for (const raw of [
+    { rate_limit: { primary_window: { used_percent: 25, reset_after_seconds: Number.MAX_VALUE } } },
+    { rate_limit: { primary_window: { used_percent: 25, reset_at: "bad", reset_after_seconds: Number.MAX_VALUE } } },
+  ]) {
+    expect(parseCodexUsagePayload(raw, now)).toBeUndefined();
+  }
+  expect(parseCodexUsagePayload({
+    rate_limit: { primary_window: { used_percent: 25, reset_after_seconds: 90 } },
+  }, now)).toEqual([{ id: "five-hour", scope: "all", percentLeft: 75, resetsAt: "2030-01-01T00:01:30.000Z" }]);
+});
+
 test("a malformed Codex sibling invalidates the reply instead of disappearing behind a usable window", () => {
   const valid = { used_percent: 25 };
   for (const bad of [false, [], "bad", {}, { used_percent: -1 }, { used_percent: 101 }, { used_percent: "25" }]) {
@@ -258,6 +270,18 @@ test("OpenCode relative reset aliases count from now, keep zero and reject negat
       expect(parseOpenCodeUsagePayload({ rollingUsage: { percentRemaining: 25, [field]: delay } }, now)).toBeUndefined();
     }
   }
+});
+
+test("an out-of-range OpenCode delay rejects the bucket instead of throwing RangeError", () => {
+  for (const raw of [
+    { rollingUsage: { percentRemaining: 25, resetInSec: Number.MAX_VALUE } },
+    { rollingUsage: { percentRemaining: 25, resetsAt: "bad", resetInSec: Number.MAX_VALUE } },
+  ]) {
+    expect(parseOpenCodeUsagePayload(raw, now)).toBeUndefined();
+  }
+  expect(parseOpenCodeUsagePayload({
+    rollingUsage: { percentRemaining: 25, resetInSec: 90 },
+  }, now)).toEqual([{ id: "rolling", scope: "all", percentLeft: 25, resetsAt: "2030-01-01T00:01:30.000Z" }]);
 });
 
 test("OpenCode bucket aliases and nesting keep monthly and weekly separate from rolling", () => {

@@ -106,7 +106,8 @@ export function parseClaudeUsagePayload(raw: unknown): QuotaWindow[] | undefined
 function relativeReset(value: unknown, now: number): string | null | undefined {
   if (value === undefined || value === null) return null;
   if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
-  return new Date(now + value * 1000).toISOString();
+  const date = new Date(now + value * 1000);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
 function durationSeconds(raw: Record<string, unknown>): number | undefined {
@@ -257,8 +258,7 @@ function openCodeReset(raw: Record<string, unknown>, now: number): string | null
   if (absolute !== undefined && absolute !== null) return absolute;
   const relative = raw["resetInSec"] ?? raw["reset_in_sec"];
   if (relative === undefined || relative === null) return absolute ?? null;
-  if (typeof relative !== "number" || !Number.isFinite(relative) || relative < 0) return undefined;
-  return new Date(now + relative * 1000).toISOString();
+  return typeof relative === "number" && relative >= 0 ? relativeReset(relative, now) : undefined;
 }
 
 function openCodeWindow(raw: unknown, id: QuotaWindow["id"], scope: QuotaWindow["scope"], now: number): QuotaWindow | undefined {
