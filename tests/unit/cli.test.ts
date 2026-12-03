@@ -8,6 +8,7 @@ import { Effect, Runtime, Sink, Stdio } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { runCommand } from "../../src/cli";
+import { parseSnapshot, pickEvidenceAt } from "../../src/index";
 import type { AccountReadOptions } from "../../src/collectors";
 import fresh from "../fixtures/snapshots/fresh.json";
 import incomplete from "../fixtures/snapshots/incomplete.json";
@@ -187,6 +188,53 @@ test("refresh writes each named login's quota and retains a rate-limited account
   expect(limitedRequests).toBe(1);
   const read = await invoke(["read"], { home, stateHome });
   expect(read.stdout).toContain("example-file: fresh, login ends in 1 day\n");
+}));
+
+test("refresh keeps a known percentage with an unknown reset instead of an auth error or pick evidence", () => withHome(async (home) => {
+  const stateHome = join(home, "state");
+  const login = join(home, ".credentials.json");
+  const expiresTomorrow = Date.parse("2030-01-02T00:00:00.000Z");
+  await writeFile(login, JSON.stringify({
+    claudeAiOauth: { accessToken: "synthetic-file", expiresAt: expiresTomorrow, refreshTokenExpiresAt: expiresTomorrow },
+  }));
+  await enroll(home, [
+    "[[accounts]]", 'id = "example-claude"', 'provider = "claude"',
+    `login = { store = "file", path = ${JSON.stringify(login)} }`,
+  ].join("\n"));
+  const sibling = "2030-01-01T00:01:00.000Z";
+  const reads = {
+    fetchImpl: () => Promise.resolve(Response.json({
+      five_hour: { utilization: 25, resets_at: "not-a-date" },
+      seven_day: { utilization: 60, resets_at: sibling },
+    })),
+  } satisfies AccountReadOptions;
+  expect(await invoke(["refresh"], { home, stateHome, reads })).toEqual(quietSuccess);
+  const raw = await readFile(join(stateHome, "subquo", "snapshot.json"), "utf8");
+  const saved: unknown = JSON.parse(raw);
+  const windows = [
+    { id: "five-hour", scope: "all", percentLeft: 75, resetsAt: null },
+    { id: "weekly", scope: "all", percentLeft: 40, resetsAt: sibling },
+  ];
+  expect(saved).toEqual({
+    version: "subquo.v1", writtenAt,
+    accounts: [{
+      id: "example-claude", provider: "claude", loginEndsInDays: 1,
+      observation: { status: "fresh", observedAt: writtenAt, validUntil: sibling, source: "provider", windows },
+    }],
+  });
+  const json = await invoke(["read", "--json"], { home, stateHome, now: writtenAt });
+  expect(json.exit).toBe(0);
+  expect(json.stderr).toBe("");
+  expect(JSON.parse(json.stdout)).toEqual(saved);
+  const text = await invoke(["read"], { home, stateHome, now: writtenAt });
+  expect(text.stdout).toContain("example-claude: fresh, login ends in 1 day\n");
+  expect(text.stdout).toContain("  five-hour: 75% left, resets at an unknown time\n");
+  expect(text.stdout).toContain(`  weekly: 40% left, resets at ${sibling}\n`);
+  expect(text.stdout).not.toContain("not returned");
+  const snapshot = await Effect.runPromise(parseSnapshot(raw));
+  expect(pickEvidenceAt(snapshot.accounts[0]?.observation, Date.parse(writtenAt))).toBeUndefined();
+  const stale = await invoke(["read"], { home, stateHome, now: sibling });
+  expect(stale.stdout).toContain("example-claude: stale, login ends in 1 day\n");
 }));
 
 test("refresh does not replace a snapshot when the account list cannot be read", () => withHome(async (home) => {
