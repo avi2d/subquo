@@ -51,6 +51,10 @@ When Claude or Codex returns quota without an account-wide five-hour window, sub
 Both values are `null` because the reply does not say whether the limit applies.
 Such a window is a disclosed unknown, so it does not block a pick.
 Older snapshots can omit the window entirely, which also leaves its quota unknown.
+A window with a malformed absolute reset keeps its measured percent and reads its reset as `null`.
+A malformed reset is a value of the wrong type or a string that is not a date.
+A valid absolute reset wins, and a valid relative reset from the same window is next.
+A missing or `null` reset also reads as `null`.
 A reset time is never filled in from a login's expiry or a plan's name.
 Times are UTC strings with millisecond precision, such as `2030-01-01T00:00:00.000Z`.
 

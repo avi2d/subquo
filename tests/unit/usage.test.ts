@@ -356,6 +356,63 @@ test("OpenCode key aliases preserve the Go key rather than reading an unrelated 
   }
 });
 
+test("a malformed Codex absolute reset keeps the window with its delay instead of erasing it", () => {
+  const delayed = "2030-01-01T00:01:30.000Z";
+  for (const reset_at of ["not-a-date", "", false, {}, [], 9e15]) {
+    expect(parseCodexUsagePayload({
+      rate_limit: { primary_window: { used_percent: 25, reset_at, reset_after_seconds: 90 } },
+    }, now)).toEqual([{ id: "five-hour", scope: "all", percentLeft: 75, resetsAt: delayed }]);
+    expect(parseCodexUsagePayload({
+      code_review_rate_limit: { primary_window: { used_percent: 25, reset_at, reset_after_seconds: 90 } },
+    }, now)).toEqual([{ id: "review-five-hour", scope: "code-review", percentLeft: 75, resetsAt: delayed }]);
+    expect(parseCodexUsagePayload({
+      additional_rate_limits: [{
+        limit_name: "Spark",
+        rate_limit: { primary_window: { used_percent: 25, reset_at, reset_after_seconds: 90 } },
+      }],
+    }, now)).toEqual([{ id: "model-spark-5h", scope: "spark", percentLeft: 75, resetsAt: delayed }]);
+    for (const reset_after_seconds of [undefined, null]) {
+      expect(parseCodexUsagePayload({
+        rate_limit: { primary_window: { used_percent: 25, reset_at, reset_after_seconds } },
+      }, now)).toEqual([{ id: "five-hour", scope: "all", percentLeft: 75, resetsAt: null }]);
+    }
+    expect(parseCodexUsagePayload({
+      rate_limit: { primary_window: { used_percent: 25, reset_at, reset_after_seconds: "60" } },
+    }, now)).toBeUndefined();
+  }
+  expect(parseCodexUsagePayload({
+    rate_limit: { primary_window: { used_percent: 40, reset_at: reset, reset_after_seconds: 90 } },
+  }, now)).toEqual([{ id: "five-hour", scope: "all", percentLeft: 60, resetsAt: reset }]);
+});
+
+test("a malformed OpenCode absolute reset keeps the bucket with its delay instead of erasing it", () => {
+  const delayed = "2030-01-01T00:01:30.000Z";
+  const buckets: Array<[string, string]> = [["rollingUsage", "rolling"], ["weeklyUsage", "weekly"], ["monthlyUsage", "monthly"]];
+  for (const [bucket, id] of buckets) {
+    for (const field of ["resetsAt", "resetAt", "reset_at", "nextResetTime"]) {
+      for (const relative of ["resetInSec", "reset_in_sec"]) {
+        for (const absolute of ["not-a-date", false]) {
+          expect(parseOpenCodeUsagePayload({ [bucket]: { percentRemaining: 25, [field]: absolute, [relative]: 90 } }, now)).toEqual([
+            { id, scope: "all", percentLeft: 25, resetsAt: delayed },
+          ]);
+        }
+      }
+    }
+    expect(parseOpenCodeUsagePayload({ [bucket]: { percentRemaining: 25, resetsAt: "not-a-date", resetAt: reset } }, now)).toEqual([
+      { id, scope: "all", percentLeft: 25, resetsAt: null },
+    ]);
+    for (const delay of [undefined, null]) {
+      expect(parseOpenCodeUsagePayload({ [bucket]: { percentRemaining: 25, resetsAt: "not-a-date", resetInSec: delay } }, now)).toEqual([
+        { id, scope: "all", percentLeft: 25, resetsAt: null },
+      ]);
+    }
+    expect(parseOpenCodeUsagePayload({ [bucket]: { percentRemaining: 25, resetsAt: "not-a-date", resetInSec: -1 } }, now)).toBeUndefined();
+    expect(parseOpenCodeUsagePayload({ [bucket]: { percentRemaining: 25, resetsAt: reset, resetInSec: 90 } }, now)).toEqual([
+      { id, scope: "all", percentLeft: 25, resetsAt: reset },
+    ]);
+  }
+});
+
 test("OpenCode keys reject malformed records and whitespace instead of sending a broken authorization value", () => {
   for (const raw of [null, [], {}, { "opencode-go": [] }, { "opencode-go": "synthetic-go" }, { opencode: { key: "synthetic-other" } }]) {
     expect(parseOpenCodeKey(JSON.stringify(raw))).toBeUndefined();

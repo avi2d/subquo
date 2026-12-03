@@ -46,8 +46,8 @@ export function measuredAt(now: string, windows: readonly QuotaWindow[]): Readin
 }
 function claudeWindow(used: unknown, resetsAt: unknown, id: QuotaWindow["id"], scope: QuotaWindow["scope"]): QuotaWindow | undefined {
   const percent = finitePercent(used);
-  const reset = isoOrNull(resetsAt);
-  if (percent === undefined || reset === undefined) return undefined;
+  if (percent === undefined) return undefined;
+  const reset = isoOrNull(resetsAt) ?? null;
   return { id, scope, percentLeft: 100 - percent, resetsAt: reset };
 }
 

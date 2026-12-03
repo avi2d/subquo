@@ -189,6 +189,47 @@ test("a Claude window without a reset keeps a null reset instead of dropping the
   expect(windows).toEqual([{ id: "five-hour", scope: "all", percentLeft: 40, resetsAt: null }]);
 });
 
+test("a malformed Claude reset keeps the measured window instead of discarding the account", () => {
+  for (const bad of ["not-a-date", "", false, [], {}]) {
+    expect(parseClaudeUsagePayload({ five_hour: { utilization: 25, resets_at: bad } })).toEqual([
+      { id: "five-hour", scope: "all", percentLeft: 75, resetsAt: null },
+    ]);
+    expect(parseClaudeUsagePayload({ seven_day: { utilization: 60, resets_at: bad } })).toEqual([
+      { id: "weekly", scope: "all", percentLeft: 40, resetsAt: null },
+    ]);
+    expect(parseClaudeUsagePayload({ seven_day_opus: { utilization: 7, resets_at: bad } })).toEqual([
+      { id: "opus-weekly", scope: "opus", percentLeft: 93, resetsAt: null },
+    ]);
+    expect(parseClaudeUsagePayload({ seven_day_sonnet: { utilization: 50, resets_at: bad } })).toEqual([
+      { id: "sonnet-weekly", scope: "sonnet", percentLeft: 50, resetsAt: null },
+    ]);
+    expect(parseClaudeUsagePayload({
+      limits: [
+        { kind: "session", percent: 25, resets_at: bad },
+        { kind: "weekly_all", percent: 60, resets_at: bad },
+        { kind: "weekly_scoped", percent: 63, resets_at: bad, scope: { model: { id: null, display_name: "Fable" } } },
+      ],
+    })).toEqual([
+      { id: "five-hour", scope: "all", percentLeft: 75, resetsAt: null },
+      { id: "weekly", scope: "all", percentLeft: 40, resetsAt: null },
+      { id: "fable-weekly", scope: "fable", percentLeft: 37, resetsAt: null },
+    ]);
+  }
+});
+
+test("a malformed preferred Claude reset masks the lower alias instead of borrowing its time", () => {
+  expect(parseClaudeUsagePayload({ five_hour: { utilization: 25, resets_at: "not-a-date", reset_at: reset } })).toEqual([
+    { id: "five-hour", scope: "all", percentLeft: 75, resetsAt: null },
+  ]);
+  expect(parseClaudeUsagePayload({
+    limits: [{ kind: "session", percent: 25, resets_at: "not-a-date", reset_at: reset }],
+    seven_day: { utilization: 60, resets_at: reset },
+  })).toEqual([
+    { id: "five-hour", scope: "all", percentLeft: 75, resetsAt: null },
+    { id: "weekly", scope: "all", percentLeft: 40, resetsAt: reset },
+  ]);
+});
+
 test("a named Codex zero-second window is not mislabeled as five-hour", () => {
   const windows = parseCodexUsagePayload({
     additional_rate_limits: [{
