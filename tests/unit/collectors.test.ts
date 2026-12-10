@@ -12,17 +12,7 @@ import {
   parseOpenCodeKey,
   parseOpenCodeUsagePayload,
 } from "../../src/usage";
-
-const reset = "2030-01-02T00:00:00.000Z";
-const now = Date.parse("2030-01-01T00:00:00.000Z");
-
-function jsonResponse(payload: unknown): Response {
-  return new Response(JSON.stringify(payload), { status: 200 });
-}
-
-function statusResponse(status: number): Response {
-  return new Response("", { status });
-}
+import { jsonResponse, now, reset, statusResponse } from "../lib/collector-helpers";
 
 function fakeJwt(expSeconds: number): string {
   const payload = Buffer.from(JSON.stringify({ exp: expSeconds }), "utf8").toString("base64url");
