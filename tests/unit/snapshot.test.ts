@@ -121,13 +121,17 @@ test.each(["timeout", "rate_limited", "auth_required", "auth_unverified"])(
   },
 );
 
-test("does not offer pick evidence from a reading whose only window is a not-returned five-hour window", () => {
-  const missing = { status: "not_returned", id: "five-hour", scope: "all", percentLeft: null, resetsAt: null };
-  const snapshot = Effect.runSync(parseSnapshot(JSON.stringify(singleAccount({ ...freshReading, windows: [missing] }))));
+function freshObservationAt(windows: unknown) {
+  const snapshot = Effect.runSync(parseSnapshot(JSON.stringify(singleAccount({ ...freshReading, windows }))));
   const account = snapshot.accounts.at(0);
   if (account === undefined) throw new Error("Sample account missing");
-  expect(account.observation.status).toBe("fresh");
-  expect(pickEvidenceAt(account.observation, afterOneMinute)).toBeUndefined();
+  if (account.observation.status !== "fresh") throw new Error("Sample reading is not fresh");
+  return account.observation;
+}
+
+test("does not offer pick evidence from a reading whose only window is a not-returned five-hour window", () => {
+  const missing = { status: "not_returned", id: "five-hour", scope: "all", percentLeft: null, resetsAt: null };
+  expect(pickEvidenceAt(freshObservationAt([missing]), afterOneMinute)).toBeUndefined();
 });
 
 test("does not accept two windows with the same id", () => {
@@ -176,13 +180,7 @@ test("does not measure a reading as fresh at its deadline", () => {
 });
 
 test("does not offer pick evidence from a window with an unknown percent but a known reset", () => {
-  const snapshot = Effect.runSync(parseSnapshot(JSON.stringify(
-    singleAccount({ ...freshReading, windows: [{ ...windowReading, percentLeft: null }] }),
-  )));
-  const account = snapshot.accounts.at(0);
-  if (account === undefined) throw new Error("Sample account missing");
-  expect(account.observation.status).toBe("fresh");
-  expect(pickEvidenceAt(account.observation, afterOneMinute)).toBeUndefined();
+  expect(pickEvidenceAt(freshObservationAt([{ ...windowReading, percentLeft: null }]), afterOneMinute)).toBeUndefined();
 });
 
 function fakeToken() {
