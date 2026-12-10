@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BunFileSystem, BunPath } from "@effect/platform-bun";
@@ -64,6 +64,13 @@ async function enroll(home: string, accounts: string) {
   const config = join(home, ".config", "subquo");
   await mkdir(config, { recursive: true });
   await writeFile(join(config, "accounts.toml"), accounts, { mode: 0o600 });
+}
+
+async function expectRefreshKeepsSnapshot(home: string, stateHome: string) {
+  expect(await invoke(["refresh"], { home, stateHome })).toEqual({
+    exit: 1, stdout: "", stderr: "Could not refresh subquo. Check the account list and state directory.\n",
+  });
+  expect(JSON.parse(await readFile(join(stateHome, "subquo", "snapshot.json"), "utf8"))).toEqual(fresh);
 }
 
 test("bare help succeeds on stdout even without an absolute HOME", async () => {
@@ -240,10 +247,30 @@ test("refresh keeps a known percentage with an unknown reset instead of an auth 
 test("refresh does not replace a snapshot when the account list cannot be read", () => withHome(async (home) => {
   const stateHome = join(home, "state");
   await seedSnapshot(stateHome, fresh);
-  expect(await invoke(["refresh"], { home, stateHome })).toEqual({
-    exit: 1, stdout: "", stderr: "Could not refresh subquo. Check the account list and state directory.\n",
-  });
-  expect(JSON.parse(await readFile(join(stateHome, "subquo", "snapshot.json"), "utf8"))).toEqual(fresh);
+  await expectRefreshKeepsSnapshot(home, stateHome);
+}));
+
+test("refresh keeps the snapshot when two entries share one account id instead of reading both", () => withHome(async (home) => {
+  const stateHome = join(home, "state");
+  await seedSnapshot(stateHome, fresh);
+  await enroll(home, [
+    "[[accounts]]", 'id = "example-duplicate"', 'provider = "codex"',
+    `login = { store = "file", path = ${JSON.stringify(join(home, "first", "auth.json"))} }`,
+    "[[accounts]]", 'id = "example-duplicate"', 'provider = "codex"',
+    `login = { store = "file", path = ${JSON.stringify(join(home, "second", "auth.json"))} }`,
+  ].join("\n"));
+  await expectRefreshKeepsSnapshot(home, stateHome);
+}));
+
+test("refresh keeps the snapshot when the account list is world readable instead of private mode 0600", () => withHome(async (home) => {
+  const stateHome = join(home, "state");
+  await seedSnapshot(stateHome, fresh);
+  await enroll(home, [
+    "[[accounts]]", 'id = "example-codex"', 'provider = "codex"',
+    `login = { store = "file", path = ${JSON.stringify(join(home, "auth.json"))} }`,
+  ].join("\n"));
+  await chmod(join(home, ".config", "subquo", "accounts.toml"), 0o644);
+  await expectRefreshKeepsSnapshot(home, stateHome);
 }));
 
 test("refresh skips a held lock without replacing the snapshot, and a read still prints it", () => withHome(async (home) => {
