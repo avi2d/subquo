@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Effect, Result } from "effect";
-import { observationAt, parseSnapshot, pickEvidenceAt, serializeSnapshot } from "../../src/index.js";
+import { measuredObservation, observationAt, parseSnapshot, pickEvidenceAt, serializeSnapshot } from "../../src/index.js";
 
 const freshSample = Bun.file(new URL("../fixtures/snapshots/fresh.json", import.meta.url));
 const incompleteSample = Bun.file(new URL("../fixtures/snapshots/incomplete.json", import.meta.url));
@@ -124,6 +124,61 @@ test.each(["timeout", "rate_limited", "auth_required", "auth_unverified"])(
 test("does not offer pick evidence from a reading whose only window is a not-returned five-hour window", () => {
   const missing = { status: "not_returned", id: "five-hour", scope: "all", percentLeft: null, resetsAt: null };
   const snapshot = Effect.runSync(parseSnapshot(JSON.stringify(singleAccount({ ...freshReading, windows: [missing] }))));
+  const account = snapshot.accounts.at(0);
+  if (account === undefined) throw new Error("Sample account missing");
+  expect(account.observation.status).toBe("fresh");
+  expect(pickEvidenceAt(account.observation, afterOneMinute)).toBeUndefined();
+});
+
+test("does not accept two windows with the same id", () => {
+  const input = singleAccount({ ...freshReading, windows: [windowReading, { ...windowReading }] });
+  expect(Result.isFailure(Effect.runSync(Effect.result(serializeSnapshot(input))))).toBe(true);
+});
+
+test("does not accept two accounts with the same id", () => {
+  const account = { id: "sample-claude", provider: "claude", observation: freshReading };
+  const input = { version: "subquo.v1", writtenAt: observedAt, accounts: [account, { ...account }] };
+  expect(Result.isFailure(Effect.runSync(Effect.result(parseSnapshot(JSON.stringify(input)))))).toBe(true);
+});
+
+test("does not accept a fresh reading observed after the snapshot was written", () => {
+  const input = singleAccount({
+    ...freshReading,
+    observedAt: "2030-01-01T00:00:01.000Z",
+    validUntil: "2030-01-01T00:02:01.000Z",
+    windows: [windowReading],
+  });
+  expect(Result.isFailure(Effect.runSync(Effect.result(parseSnapshot(JSON.stringify(input)))))).toBe(true);
+});
+
+test("does not accept a stale reading observed after the snapshot was written", () => {
+  const input = singleAccount({
+    status: "stale",
+    source: "provider",
+    observedAt: "2030-01-01T00:00:01.000Z",
+    windows: [windowReading],
+    code: null,
+  });
+  expect(Result.isFailure(Effect.runSync(Effect.result(parseSnapshot(JSON.stringify(input)))))).toBe(true);
+});
+
+test("does not measure a future observation as fresh or stale", () => {
+  expect(measuredObservation("2030-01-01T00:00:01.000Z", [{ ...windowReading }], Date.parse(observedAt))).toEqual({
+    status: "unavailable",
+    code: "auth_unverified",
+  });
+});
+
+test("does not measure a reading as fresh at its deadline", () => {
+  const deadline = Date.parse("2030-01-01T00:02:00.000Z");
+  expect(measuredObservation(observedAt, [{ ...windowReading }], deadline - 1).status).toBe("fresh");
+  expect(measuredObservation(observedAt, [{ ...windowReading }], deadline)).toMatchObject({ status: "stale", observedAt });
+});
+
+test("does not offer pick evidence from a window with an unknown percent but a known reset", () => {
+  const snapshot = Effect.runSync(parseSnapshot(JSON.stringify(
+    singleAccount({ ...freshReading, windows: [{ ...windowReading, percentLeft: null }] }),
+  )));
   const account = snapshot.accounts.at(0);
   if (account === undefined) throw new Error("Sample account missing");
   expect(account.observation.status).toBe("fresh");
