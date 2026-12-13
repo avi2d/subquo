@@ -3,6 +3,24 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { sandbox } from "./process"
 
+test("a forbidden usage endpoint does not prove that the account needs sign-in", async () => {
+  await using box = await sandbox()
+  const folder = join(box.home, "opencode")
+  await mkdir(folder)
+  const file = join(folder, "auth.json")
+  await writeFile(file, JSON.stringify({ "opencode-go": { key: crypto.randomUUID() } }))
+  await box.enroll(`[[accounts]]
+id="example"
+provider="opencode-go"
+login={store="file",path=${JSON.stringify(file)}}`)
+  const mock = join(box.home, "network.ts")
+  for (const [status, code] of [[401, "auth_required"], [403, "auth_unverified"]] as const) {
+    await writeFile(mock, `globalThis.fetch=async()=>new Response(null,{status:${status}})`)
+    expect((await box.run(["refresh"], mock)).exit).toBe(0)
+    expect(JSON.parse(await readFile(box.file, "utf8")).accounts[0].observation).toEqual({ status: "unavailable", code })
+  }
+})
+
 test("refresh never retries a 429, leaks a marker, borrows stale data or collects from an invalid list", async () => {
   await using box = await sandbox()
   const marker = crypto.randomUUID()

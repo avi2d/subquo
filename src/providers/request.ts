@@ -8,7 +8,7 @@ import { decoder } from "./shared"
 
 const json = decoder(S.fromJsonString(S.Unknown))
 class RequestError extends S.TaggedError<RequestError>()("RequestError", {
-  reason: S.Literals(["timeout", "transport", "rejection", "rate_limited", "format"]),
+  reason: S.Literals(["timeout", "transport", "rejection", "forbidden", "rate_limited", "format"]),
 }) {}
 
 function target(login: Login) {
@@ -41,9 +41,8 @@ const request = Effect.fnUntraced(function*(api: ReturnType<typeof target>, url:
   if (!response.ok) {
     void response.body?.cancel().catch(() => undefined)
     if (response.status === 429) return yield* new RequestError({ reason: "rate_limited" })
-    if (response.status === 401 || (response.status === 403 && api.parse !== claude)) {
-      return yield* new RequestError({ reason: "rejection" })
-    }
+    if (response.status === 401) return yield* new RequestError({ reason: "rejection" })
+    if (response.status === 403) return yield* new RequestError({ reason: "forbidden" })
     return yield* new RequestError({ reason: "transport" })
   }
   const body = yield* Effect.tryPromise({
@@ -85,7 +84,7 @@ export const measure = Effect.fnUntraced(function*(login: Login) {
     const attempt = yield* request(api, url, now).pipe(Effect.catchTag("RequestError", error => Effect.succeed(error.reason)))
     if (typeof attempt !== "string") return attempt
     if (attempt === "rate_limited" || attempt === "timeout") return attempt
-    if (attempt === "format") return "auth_unverified" as const
+    if (attempt === "format" || attempt === "forbidden") return "auth_unverified" as const
     if (attempt === "rejection" && (expires === undefined || expires > (yield* Clock.currentTimeMillis))) denied = true
   }
   return denied ? "auth_required" as const : "auth_unverified" as const
