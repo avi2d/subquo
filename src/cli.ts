@@ -3,7 +3,7 @@ import { isAbsolute } from "node:path"
 import { paths } from "./paths"
 import { read } from "./read"
 
-const usage = "Usage: subquo refresh | subquo read [--json]"
+const usage = "Usage: subquo refresh [--renew-idle <id>] | subquo read [--json]"
 const args = Bun.argv.slice(2)
 const [command, flag] = args
 
@@ -26,6 +26,18 @@ async function main() {
   if (command === "refresh" && args.length === 1) {
     const { refresh } = await import("./refresh")
     if (!await refresh(files)) fail("Could not read the subquo account list.")
+    return
+  }
+  const id = args[2]
+  if (command === "refresh" && flag === "--renew-idle" && args.length === 3 && id) {
+    const { renewIdle } = await import("./renewal")
+    const warning = setTimeout(() => console.error("The vendor tool is still running. Let it finish before retrying."), 45000)
+    const result = await renewIdle(files, id, home).finally(() => clearTimeout(warning))
+    if (result === "busy") return fail("Another refresh or renewal is running.")
+    if (result === "invalid_list") return fail("Could not read the subquo account list.")
+    if (result === "unknown_account") return fail("Not an enrolled subquo account.")
+    console.log(result)
+    if (result === "auth_required" || result === "auth_unverified") process.exitCode = 1
     return
   }
   fail(usage)

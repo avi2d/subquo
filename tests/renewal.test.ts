@@ -1,0 +1,75 @@
+import { expect, test } from "bun:test"
+import { existsSync } from "node:fs"
+import { join } from "node:path"
+import { writeFile } from "node:fs/promises"
+import { sandbox } from "./process"
+
+const args = ["refresh", "--renew-idle", "example"]
+
+function native(exp: number, account = "example") {
+  return { tokens: {
+    account_id: account, refresh_token: crypto.randomUUID(),
+    access_token: "example." + Buffer.from(JSON.stringify({ exp })).toString("base64url") + ".example",
+  } }
+}
+
+async function setup(box: Awaited<ReturnType<typeof sandbox>>) {
+  const file = join(box.home, "auth.json")
+  await box.enroll(`[[accounts]]
+id="example"
+provider="codex"
+login={store="file",path=${JSON.stringify(file)}}`)
+  const executable = join(box.home, "codex")
+  const started = join(box.home, "started")
+  await writeFile(executable, `#!${process.execPath} --no-env-file
+    import { writeFileSync, renameSync, existsSync } from "node:fs"
+    const home = process.env.HOME
+    writeFileSync(home + "/started", "1")
+    if (process.env.CODEX_HOME !== home) process.exit(2)
+    if (!process.argv.includes("app-server")) process.exit(3)
+    const input = (await import("node:readline")).createInterface({ input: process.stdin })
+    let ready = false
+    for await (const line of input) {
+      const rpc = JSON.parse(line)
+      if (rpc.method === "initialize") console.log(JSON.stringify({ id:rpc.id, result:{userAgent:"example"} }))
+      else if (rpc.method === "initialized") ready = true
+      else if (ready && rpc.method === "account/read" && rpc.params.refreshToken === true) {
+        if (existsSync(home + "/next")) renameSync(home + "/next", home + "/auth.json")
+        console.log(JSON.stringify({ id:rpc.id, result:{account:{type:"chatgpt"}} }))
+      } else process.exit(4)
+    }
+  `, { mode: 0o700 })
+  return { file, started }
+}
+
+test("mixed credentials cannot start a second login or call a provider", async () => {
+  await using box = await sandbox()
+  const { file, started } = await setup(box)
+  const pi = { type: "oauth", accountId: "example", access: crypto.randomUUID(), expires: Date.now() + 60000 }
+  await writeFile(file, JSON.stringify({ "openai-codex": pi, ...native(1) }))
+  const mock = join(box.home, "offline.ts")
+  await writeFile(mock, 'globalThis.fetch=async()=>{await Bun.write(process.env.HOME+"/network","1");throw Error()}')
+  expect((await box.run(["refresh"], mock)).exit).toBe(0)
+  expect(JSON.parse((await box.run(["read", "--json"])).out).accounts[0].observation.code).toBe("auth_unverified")
+  expect(existsSync(join(box.home, "network"))).toBe(false)
+  expect(await box.run(args)).toEqual({ exit: 1, out: "auth_unverified\n", err: "" })
+  await writeFile(file, JSON.stringify({ "openai-codex": pi }))
+  expect((await box.run(args)).out).toBe("not_supported\n")
+  await writeFile(file, JSON.stringify(native(Date.now() / 1000 + 600)))
+  expect((await box.run(args)).out).toBe("not_needed\n")
+  expect(existsSync(started)).toBe(false)
+})
+
+test("vendor success alone cannot renew an unchanged or substituted Codex login", async () => {
+  await using box = await sandbox()
+  const { file, started } = await setup(box)
+  for (const account of [undefined, "different", "example"]) {
+    await writeFile(file, JSON.stringify(native(1)))
+    if (account) await writeFile(join(box.home, "next"), JSON.stringify(native(Date.now() / 1000 + 600, account)))
+    const result = await box.run(args)
+    expect(existsSync(started)).toBe(true)
+    expect(result).toEqual(account === "example"
+      ? { exit: 0, out: "renewed\n", err: "" }
+      : { exit: 1, out: "auth_unverified\n", err: "" })
+  }
+})
