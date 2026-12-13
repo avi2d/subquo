@@ -13,15 +13,13 @@
   "scripts": {
     "subquo": "bun --config=/dev/null --no-env-file src/cli.ts",
     "compile": "bun build --compile --bytecode --format=esm --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/cli.ts",
-    "build": "checks-changelog && bun run compile --outfile dist/subquo",
-    "release:assets": "bun run compile --outfile release-assets/subquo-$(bun -p 'process.platform + \"-\" + process.arch')",
+    "build": "bun run compile --outfile dist/subquo",
     "lint": "bun --no-env-file scripts/comments.ts && oxlint --deny-warnings src tests scripts",
     "typecheck": "tsc --noEmit",
-    "pretest": "bun run compile --outfile dist/subquo",
+    "pretest": "bun run build",
     "test": "bun test"
   },
   "devDependencies": {
-    "@avi2dg/checks": "0.124.0",
     "@types/bun": "1.4.5",
     "effect": "4.1.6",
     "oxlint": "1.62.0",

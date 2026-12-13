@@ -9,7 +9,6 @@ Keep the installed command available until you have checked the new report.
 ## Before you begin
 
 - Install the Bun version in [.bun-version](../.bun-version).
-- Use a full Git checkout so the build can read the release history.
 - Record the command and environment your scheduler and readers use.
 - Check your [account list](accounts.md) for unknown fields, duplicate labels and paths with relative components.
 - Wait for any login renewal to finish.
