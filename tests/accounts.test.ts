@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { chmod } from "node:fs/promises"
+import { accessToken, piLogin } from "./codex-login"
 import { sandbox } from "./process"
 import { accounts } from "../src/accounts"
 import { identify } from "../src/login"
@@ -19,7 +20,7 @@ test("duplicate local labels, nonprivate lists and unknown fields cannot start c
 
 test("neither Pi nor native Codex can shadow the other in the same file", () => {
   const tokens = { access_token: crypto.randomUUID() }
-  const pi = { type: "oauth", access: crypto.randomUUID(), accountId: "example", expires: 1893456000000 }
+  const pi = piLogin("example")
   for (const value of [pi, null, {}, { type: "api_key" }]) {
     expect(identify("codex", JSON.stringify({ tokens, "openai-codex": value })) === undefined).toBe(true)
   }
@@ -28,9 +29,8 @@ test("neither Pi nor native Codex can shadow the other in the same file", () => 
 })
 
 test("access expiry uses JWT seconds and does not use a longer identity expiry", () => {
-  const jwt = (exp: number) => "example." + Buffer.from(JSON.stringify({ exp })).toString("base64url") + ".example"
   const native = identify("codex", JSON.stringify({ tokens: {
-    access_token: jwt(1893456000), id_token: jwt(1993456000), refresh_token: crypto.randomUUID(),
+    access_token: accessToken({ exp: 1893456000 }), id_token: accessToken({ exp: 1993456000 }), refresh_token: crypto.randomUUID(),
   } }))
   expect(native?.kind === "codex" && native.expires).toBe(1893456000000)
 })

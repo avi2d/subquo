@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { rm, writeFile } from "node:fs/promises"
+import { accessToken, piLogin } from "./codex-login"
 import { sandbox } from "./process"
 
 const args = ["refresh", "--renew-idle", "example"]
@@ -9,7 +10,7 @@ const args = ["refresh", "--renew-idle", "example"]
 function native(exp: number, account = "example") {
   return { tokens: {
     account_id: account, refresh_token: crypto.randomUUID(),
-    access_token: "example." + Buffer.from(JSON.stringify({ exp })).toString("base64url") + ".example",
+    access_token: accessToken({ exp }),
   } }
 }
 
@@ -87,10 +88,28 @@ test("a malformed reply closes the RPC input instead of leaving both processes w
   expect(existsSync(join(box.home, "stalled"))).toBe(false)
 })
 
+test("a conflicting or missing Pi account claim cannot trigger a request or renewal", async () => {
+  await using box = await sandbox()
+  const { file, started } = await setup(box)
+  const login = piLogin("example")
+  const mock = join(box.home, "offline.ts")
+  await writeFile(mock, 'globalThis.fetch=async()=>{await Bun.write(process.env.HOME+"/network","1");throw Error()}')
+  for (const access of [piLogin("different").access, accessToken({}), crypto.randomUUID()]) {
+    await writeFile(file, JSON.stringify({ "openai-codex": { ...login, access } }))
+    expect((await box.run(["refresh"], mock)).exit).toBe(0)
+    expect(JSON.parse((await box.run(["read", "--json"])).out).accounts[0].observation).toEqual({
+      status: "unavailable", code: "auth_unverified",
+    })
+    expect(existsSync(join(box.home, "network"))).toBe(false)
+    expect(await box.run(args)).toEqual({ exit: 1, out: "auth_unverified\n", err: "" })
+    expect(existsSync(started)).toBe(false)
+  }
+})
+
 test("mixed credentials cannot start a second login or call a provider", async () => {
   await using box = await sandbox()
   const { file, started } = await setup(box)
-  const pi = { type: "oauth", accountId: "example", access: crypto.randomUUID(), expires: Date.now() + 60000 }
+  const pi = piLogin("example")
   await writeFile(file, JSON.stringify({ "openai-codex": pi, ...native(1) }))
   const mock = join(box.home, "offline.ts")
   await writeFile(mock, 'globalThis.fetch=async()=>{await Bun.write(process.env.HOME+"/network","1");throw Error()}')

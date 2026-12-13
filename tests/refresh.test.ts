@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { piLogin } from "./codex-login"
 import { sandbox } from "./process"
 
 test("the same label cannot import quota from another installation or a reassigned login", async () => {
@@ -71,9 +72,8 @@ login={store="file",path=${JSON.stringify(file)}}`)
   await add("one", "claude", ".credentials.json", {
     claudeAiOauth: { accessToken: "first", refreshTokenExpiresAt: Date.now() - 1 },
   })
-  await add("two", "codex", "auth.json", {
-    "openai-codex": { type: "oauth", accountId: marker, access: "second", expires: Date.now() + 60000 },
-  })
+  const pi = piLogin(marker)
+  await add("two", "codex", "auth.json", { "openai-codex": pi })
   await add("opencode", "opencode-go", "auth.json", { "opencode-go": { key: "third" } })
   await add("limited", "codex", "auth.json", { tokens: { access_token: "limited" } })
   await add("opaque", "codex", "auth.json", { tokens: { access_token: "opaque" } })
@@ -99,7 +99,7 @@ login={store="file",path=${JSON.stringify(file)}}`)
         return new Response(marker, { status: 429 })
       }
       const rate_limit = { primary_window: { used_percent: 60, reset_after_seconds: 900 } }
-      if (h.authorization === "Bearer second" && h["ChatGPT-Account-Id"] === marker) {
+      if (h.authorization === "Bearer " + ${JSON.stringify(pi.access)} && h["ChatGPT-Account-Id"] === marker) {
         return Response.json({ rate_limit, extra: marker })
       }
       if (h.authorization === "Bearer opaque") {
@@ -113,7 +113,8 @@ login={store="file",path=${JSON.stringify(file)}}`)
   const raw = await readFile(box.file, "utf8")
   const json = await box.run(["read", "--json"])
   const text = await box.run(["read"])
-  expect((raw + json.out + json.err + text.out + text.err).includes(marker)).toBe(false)
+  const output = raw + json.out + json.err + text.out + text.err
+  for (const privateValue of [marker, pi.access, pi.refresh]) expect(output.includes(privateValue)).toBe(false)
   const saved = JSON.parse(raw)
   expect(JSON.parse(json.out)).toEqual(saved)
   expect(saved.accounts).toHaveLength(5)

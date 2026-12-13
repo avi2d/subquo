@@ -12,15 +12,24 @@ const claude = decoder(S.Struct({
   expiresAt: S.optionalKey(ClaudeExpiry), refreshTokenExpiresAt: S.optionalKey(S.Unknown),
 }))
 const loginEnd = decoder(ClaudeExpiry)
+const jwt = decoder(S.StringFromBase64Url.pipe(S.decodeTo(S.fromJsonString(S.Unknown))))
+const auth = "https://api.openai.com/auth"
+const piIdentity = decoder(S.Struct({ [auth]: S.Struct({ chatgpt_account_id: text }) }))
 const pi = decoder(S.Struct({
   type: S.Literal("oauth"), access: text, accountId: text, expires: S.Finite,
-}))
+}).check(S.makeFilter(({ access, accountId }) =>
+  piIdentity(claims(access))?.[auth].chatgpt_account_id === accountId)))
 const ids = { accountId: maybe, account_id: maybe }
 const native = decoder(S.Struct({
   ...ids, tokens: S.Struct({ ...ids, access_token: maybe, accessToken: maybe, refresh_token: maybe }),
 }))
-const claims = decoder(S.StringFromBase64Url.pipe(S.decodeTo(S.fromJsonString(S.Struct({ exp: S.Finite })))))
+const expiry = decoder(S.Struct({ exp: S.Finite }))
 const go = decoder(S.Struct({ key: maybe, apiKey: maybe, api_key: maybe }))
+
+function claims(access: string) {
+  const parts = access.split(".")
+  return parts.length === 3 ? jwt(parts[1]) : undefined
+}
 
 function single(...values: (string | undefined)[]) {
   const unique = new Set(values.filter(value => value !== undefined))
@@ -58,8 +67,7 @@ export function identify(provider: Entry["provider"], content: string) {
   const access = single(tokens.access_token, tokens.accessToken)
   const accountId = single(data.accountId, data.account_id, tokens.account_id, tokens.accountId)
   if (!access || accountId === null) return
-  const parts = access.split(".")
-  const exp = parts.length === 3 ? claims(parts[1])?.exp : undefined
+  const exp = expiry(claims(access))?.exp
   return {
     kind: "codex", access, accountId, expires: exp === undefined ? undefined : exp * 1000,
     renewable: !!tokens.refresh_token,
