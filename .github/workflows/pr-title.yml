@@ -1,0 +1,25 @@
+name: pr-title
+'on':
+  pull_request:
+    types:
+    - opened
+    - synchronize
+    - reopened
+    - edited
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}-${{ (github.event.action != 'edited' || github.event.changes.title != null) &&
+    'title' || github.run_id }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  commitlint:
+    if: github.event.action != 'edited' || github.event.changes.title != null
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - id: title
+      env:
+        PR_TITLE: ${{ github.event.pull_request.title }}
+      run: '[[ $PR_TITLE =~ ^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([[:alnum:]_./-]+\))?!?:[[:space:]][^[:space:]]
+        ]]'
