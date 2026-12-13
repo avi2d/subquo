@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
+    "mantis-toolkit": "github:avi2d/mantis#651455fa3071fe8c7de60cc5e4823adc2e634653",
     "typescript": "6.0.3",
     "oxlint": "1.62.0"
   }
