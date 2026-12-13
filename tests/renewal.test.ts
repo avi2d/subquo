@@ -52,6 +52,28 @@ login={store="file",path=${JSON.stringify(file)}}`)
   return { file, started }
 }
 
+test.skipIf(process.platform !== "linux")("a Claude expiry in seconds cannot start a renewal or look expired", async () => {
+  await using box = await sandbox()
+  const file = join(box.home, ".credentials.json")
+  await box.enroll(`[[accounts]]
+id="example"
+provider="claude"
+login={store="file",path=${JSON.stringify(file)}}`)
+  await writeFile(join(box.home, "claude"), '#!/bin/sh\necho 1 > "$HOME/started"\n', { mode: 0o700 })
+  const accessToken = crypto.randomUUID()
+  const refreshToken = crypto.randomUUID()
+  const login = (expiresAt: number) => writeFile(file, JSON.stringify({
+    claudeAiOauth: { accessToken, refreshToken, expiresAt },
+  }))
+  const now = Date.now()
+  await login(Math.floor((now + 60000) / 1000))
+  expect(await box.run(args)).toEqual({ exit: 1, out: "auth_unverified\n", err: "" })
+  expect(existsSync(join(box.home, "started"))).toBe(false)
+  await login(now - 60000)
+  expect(await box.run(args)).toEqual({ exit: 1, out: "auth_unverified\n", err: "" })
+  expect(existsSync(join(box.home, "started"))).toBe(true)
+})
+
 test("a malformed reply closes the RPC input instead of leaving both processes waiting", async () => {
   await using box = await sandbox()
   const { file } = await setup(box)

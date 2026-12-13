@@ -6,11 +6,12 @@ const text = S.String.check(S.isPattern(/^[^\s\p{Cc}]+$/u))
 const maybe = S.optionalKey(text)
 const json = decoder(S.fromJsonString(S.Unknown))
 const hasEntry = decoder(S.Record(S.String, S.Unknown))
+const ClaudeExpiry = S.Int.check(S.isBetween({ minimum: Date.UTC(2020, 0), maximum: 8.64e15 }))
 const claude = decoder(S.Struct({
   accessToken: maybe, access_token: maybe, refreshToken: maybe,
-  expiresAt: S.optionalKey(S.Finite), refreshTokenExpiresAt: S.optionalKey(S.Unknown),
+  expiresAt: S.optionalKey(ClaudeExpiry), refreshTokenExpiresAt: S.optionalKey(S.Unknown),
 }))
-const loginEnd = decoder(S.Int.check(S.isBetween({ minimum: Date.UTC(2020, 0), maximum: 8.64e15 })))
+const loginEnd = decoder(ClaudeExpiry)
 const pi = decoder(S.Struct({
   type: S.Literal("oauth"), access: text, accountId: text, expires: S.Finite,
 }))
