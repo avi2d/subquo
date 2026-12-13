@@ -27,14 +27,16 @@ async function main() {
   }
   if (command === "refresh" && args.length === 1) {
     const { refresh } = await import("./refresh")
-    if (!await refresh(files)) fail("Could not read the subquo account list.")
+    const result = await refresh(files, () => performance.now())
+    if (result === "invalid_list") fail("Could not read the subquo account list.")
     return
   }
   const id = args[2]
   if (command === "refresh" && flag === "--renew-idle" && args.length === 3 && id) {
     const { renewIdle } = await import("./renewal")
+    const { vendor } = await import("./providers/renew")
     const warning = setTimeout(() => console.error("The vendor tool is still running. Let it finish before retrying."), 45000)
-    const result = await renewIdle(files, id, home).finally(() => clearTimeout(warning))
+    const result = await renewIdle(files, id, { run: vendor(home), now: Date.now }).finally(() => clearTimeout(warning))
     if (result === "busy") return fail("Another refresh or renewal is running.")
     if (result === "invalid_list") return fail("Could not read the subquo account list.")
     if (result === "unknown_account") return fail("Not an enrolled subquo account.")

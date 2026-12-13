@@ -1,6 +1,8 @@
+import { dirname } from "node:path"
 import { Readable } from "node:stream"
 import { createInterface } from "node:readline"
 import { Schema as S } from "effect"
+import { defaultService, type Entry } from "../accounts"
 import { decoder } from "./shared"
 
 const notification = decoder(S.fromJsonString(S.Struct({ method: S.NonEmptyString })))
@@ -10,7 +12,21 @@ const reply = decoder(S.fromJsonString(S.Struct({
   })),
 })))
 
-export function renewClaude(env: Record<string, string>, directory?: string) {
+type Renewable = Exclude<Entry, { provider: "opencode-go" }>
+
+export function vendor(home: string) {
+  const env = { HOME: home, PATH: Bun.env.PATH ?? "" }
+  return async (entry: Renewable) => {
+    if (entry.provider === "codex") return renewCodex(env, dirname(entry.login.path))
+    const source = entry.login
+    if ((process.platform === "darwin") !== (source.store === "macos-keychain")) return false
+    const directory = source.store === "file" ? dirname(source.path) :
+      source.service === defaultService ? undefined : source.config_dir
+    return renewClaude(env, directory)
+  }
+}
+
+function renewClaude(env: Record<string, string>, directory?: string) {
   const child = Bun.spawn(["claude", "doctor"], {
     env: directory ? { ...env, CLAUDE_CONFIG_DIR: directory } : env,
     stdin: "ignore", stdout: "ignore", stderr: "ignore",
@@ -18,7 +34,7 @@ export function renewClaude(env: Record<string, string>, directory?: string) {
   return child.exited.then(code => code === 0)
 }
 
-export async function renewCodex(env: Record<string, string>, directory: string) {
+async function renewCodex(env: Record<string, string>, directory: string) {
   const child = Bun.spawn(["codex", "-c", 'cli_auth_credentials_store="file"', "app-server"], {
     env: { ...env, CODEX_HOME: directory }, stdin: "pipe", stdout: "pipe", stderr: "ignore",
   })
