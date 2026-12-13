@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { writeFile } from "node:fs/promises"
+import { rm, writeFile } from "node:fs/promises"
 import { sandbox } from "./process"
 
 const args = ["refresh", "--renew-idle", "example"]
@@ -27,6 +27,10 @@ login={store="file",path=${JSON.stringify(file)}}`)
     writeFileSync(home + "/started", "1")
     if (process.env.CODEX_HOME !== home) process.exit(2)
     if (!process.argv.includes("app-server")) process.exit(3)
+    while (existsSync(home + "/hold")) {
+      if (performance.now() > 3500) process.exit(5)
+      await Bun.sleep(10)
+    }
     const input = (await import("node:readline")).createInterface({ input: process.stdin })
     if (existsSync(home + "/malformed")) {
       console.log("{invalid")
@@ -99,6 +103,35 @@ test("mixed credentials cannot start a second login or call a provider", async (
   await writeFile(file, JSON.stringify(native(Date.now() / 1000 + 600)))
   expect((await box.run(args)).out).toBe("not_needed\n")
   expect(existsSync(started)).toBe(false)
+})
+
+test("a renewal blocks both writers but not a reader of the previous snapshot", async () => {
+  await using box = await sandbox()
+  const { file, started } = await setup(box)
+  expect((await box.run(["refresh"])).exit).toBe(0)
+  const previous = await box.run(["read", "--json"])
+  expect(previous.exit).toBe(0)
+  await writeFile(file, JSON.stringify(native(1)))
+  const hold = join(box.home, "hold")
+  const mock = join(box.home, "offline.ts")
+  await writeFile(mock, 'globalThis.fetch=async()=>{await Bun.write(process.env.HOME+"/network","1");throw Error()}')
+  await writeFile(hold, "")
+  const renewal = box.run(args)
+  try {
+    const until = performance.now() + 2000
+    while (!existsSync(started) && performance.now() < until) await Bun.sleep(10)
+    expect(existsSync(started)).toBe(true)
+    expect((await box.run(["refresh"], mock)).exit).toBe(0)
+    expect(existsSync(join(box.home, "network"))).toBe(false)
+    expect(await box.run(["read", "--json"])).toEqual(previous)
+    const other = await box.run(args)
+    expect(other.exit).toBe(1)
+    expect(other.err).toContain("running")
+  } finally {
+    await rm(hold)
+    await renewal
+  }
+  expect((await renewal).out).toBe("auth_unverified\n")
 })
 
 test("vendor success alone cannot renew an unchanged or substituted Codex login", async () => {
