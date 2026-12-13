@@ -1,13 +1,13 @@
 # Vision
 
-People can tell how much quota remains on each AI coding subscription without mistaking missing information for spare capacity.
+People can see how much quota remains on each named AI coding account without mistaking missing information for spare capacity.
 This matters to people who run coding agents across several paid accounts and decide where to start each job.
-subquo owns the accuracy of the quota it reports and the limits of what that report can establish.
+subquo reports only what it can establish about accounts on the local machine.
 
 ## Report evidence, not recommendations
 
 - Preserve the meaning and scope of each limit.
-  Never choose an account or decide how much quota a job needs.
+  Never rank accounts, declare a job feasible or decide how much quota a job needs.
   Each reader must supply its own policy.
 
 ## Respect the account boundary
@@ -44,6 +44,7 @@ subquo owns the accuracy of the quota it reports and the limits of what that rep
 
 - The scheduler chooses the account, minimum quota and spending order for each job.
 - The machine's scheduler decides when to collect quota.
+- External tools move reports between machines, identify their sources and decide whether two reports describe the same subscription.
 - Vendor tools own sign-in, credential storage and renewal.
 - Usage trackers count tokens and estimate costs.
 
