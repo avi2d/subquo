@@ -30,6 +30,20 @@ test("a matching legacy Claude field is not a second limit, but disagreements an
   expect(claude({ limits: [...limits, session] }, now)).toBeUndefined()
 })
 
+test("an exhausted Claude bucket with no known family cannot hide behind 75% shared quota", () => {
+  const shared = { five_hour: { utilization: 25 } }
+  const exhausted = { utilization: 100 }
+  for (const key of ["seven_day_marker", "five_hour_marker"]) {
+    expect(claude({ ...shared, [key]: exhausted }, now)).toBeUndefined()
+  }
+  const model = { id: "sonnet", display_name: "Opus" }
+  const limits = [{ kind: "weekly_scoped", scope: { model }, percent: 100 }]
+  expect(claude({ ...shared, limits }, now)).toBeUndefined()
+  expect(claude({ ...shared, seven_day_marker: null, metadata: exhausted }, now)).toEqual([
+    { id: "five-hour", scope: "all", percentLeft: 75, resetsAt: null },
+  ])
+})
+
 test("unknown Claude scopes and invalid percentages cannot leave just the usable sibling", () => {
   for (const limit of [
     { kind: "weekly_scoped", scope: { model: { id: "unknown" } }, percent: 100 },

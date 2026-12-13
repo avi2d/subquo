@@ -7,26 +7,31 @@ const Bucket = S.optionalKey(S.NullOr(S.Struct({ utilization: Percent, ...times 
 const decodeScope = decoder(S.Struct({ model: S.Struct({
   id: S.optionalKey(S.NullOr(S.String)), display_name: S.optionalKey(S.NullOr(S.String)),
 }) }))
-const decode = decoder(S.Struct({
+const Fields = S.Struct({
   limits: S.optionalKey(S.NullOr(S.Array(S.Struct({
     kind: S.Literals(["session", "weekly_all", "weekly_scoped"]),
     scope: optional, percent: Percent, ...times,
   })))),
   five_hour: Bucket, seven_day: Bucket, seven_day_opus: Bucket, seven_day_sonnet: Bucket,
   seven_day_haiku: Bucket, seven_day_fable: Bucket,
-}))
+})
+const decode = decoder(S.StructWithRest(Fields, [S.Record(S.String, S.Unknown)]))
 
 function family(scope: unknown) {
   const model = decodeScope(scope)?.model
-  const name = model?.display_name ?? model?.id
-  const words = name?.toLowerCase().split(/[^a-z0-9]+/u)
-  const matches = ["opus", "sonnet", "haiku", "fable"].filter(f => words?.includes(f))
+  if (!model) return
+  const words = [model.id, model.display_name].join(" ").toLowerCase().split(/[^a-z0-9]+/u)
+  const matches = ["opus", "sonnet", "haiku", "fable"].filter(f => words.includes(f))
   return matches.length === 1 ? matches[0] : undefined
 }
 
 export function claude(raw: unknown, now: number) {
   const payload = decode(raw)
   if (!payload) return
+  for (const [key, value] of Object.entries(payload)) {
+    if (Object.hasOwn(Fields.fields, key) || !/^(?:five_hour|seven_day)_/u.test(key)) continue
+    if (value && typeof value === "object" && ("utilization" in value || "percent" in value)) return
+  }
   const result: Limit[] = []
   for (const limit of payload.limits ?? []) {
     const scope = limit.kind === "weekly_scoped" ? family(limit.scope) : "all"
