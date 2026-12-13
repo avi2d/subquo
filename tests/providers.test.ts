@@ -17,6 +17,19 @@ test("Claude keeps shared and scoped limits distinct without inventing a reset",
   ])
 })
 
+test("a matching legacy Claude field is not a second limit, but disagreements and duplicate rows fail", () => {
+  const session = { kind: "session", percent: 60, resets_at: reset }
+  const limits = [session, { kind: "weekly_all", percent: 88 }]
+  const mirror = { utilization: 60, resets_at: reset }
+  expect(claude({ limits, five_hour: mirror }, now)).toEqual([
+    { id: "five-hour", scope: "all", percentLeft: 40, resetsAt: reset },
+    { id: "weekly", scope: "all", percentLeft: 12, resetsAt: null },
+  ])
+  expect(claude({ limits, five_hour: { ...mirror, utilization: 59 } }, now)).toBeUndefined()
+  expect(claude({ limits, five_hour: { ...mirror, resets_at: null } }, now)).toBeUndefined()
+  expect(claude({ limits: [...limits, session] }, now)).toBeUndefined()
+})
+
 test("unknown Claude scopes and invalid percentages cannot leave just the usable sibling", () => {
   for (const limit of [
     { kind: "weekly_scoped", scope: { model: { id: "unknown" } }, percent: 100 },

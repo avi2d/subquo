@@ -43,10 +43,14 @@ export function claude(raw: unknown, now: number) {
     [payload.seven_day_haiku, "haiku-weekly", "haiku"], [payload.seven_day_fable, "fable-weekly", "fable"],
   ] as const) {
     if (!bucket) continue
-    result.push({
-      id, scope, percentLeft: 100 - bucket.utilization,
-      resetsAt: reset(bucket.resets_at ?? bucket.reset_at, bucket.reset_after_seconds, now),
-    })
+    const percentLeft = 100 - bucket.utilization
+    const resetsAt = reset(bucket.resets_at ?? bucket.reset_at, bucket.reset_after_seconds, now)
+    const structured = result.find(window => window.id === id)
+    if (structured) {
+      if (structured.scope !== scope || structured.percentLeft !== percentLeft || structured.resetsAt !== resetsAt) return
+      continue
+    }
+    result.push({ id, scope, percentLeft, resetsAt })
   }
   return limits(result)
 }
