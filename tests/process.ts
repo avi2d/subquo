@@ -2,8 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-export const cli = [process.execPath, "--config=/dev/null", "--no-env-file"]
-export const bundle = "dist/subquo"
+export const executable = "dist/subquo"
 
 export async function sandbox() {
   const home = await mkdtemp(join(tmpdir(), "quota-"))
@@ -15,7 +14,10 @@ export async function sandbox() {
   const list = join(config, "accounts.toml")
   const env = { HOME: home, XDG_STATE_HOME: join(home, "state"), PATH: home }
   const spawn = (args: string[], preload?: string) => Bun.spawn([
-    ...cli, ...preload ? ["--preload", preload] : [], bundle, ...args,
+    ...preload
+      ? [process.execPath, "--config=/dev/null", "--no-env-file", "--preload", preload, "src/cli.ts"]
+      : [executable],
+    ...args,
   ], { env, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   const run = async (args: string[], preload?: string) => {
     const child = spawn(args, preload)

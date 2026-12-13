@@ -1,13 +1,19 @@
 {
   "name": "@avi2dg/subquo",
   "private": true,
+  "version": "0.2.0",
+  "description": "Read the remaining quota on your AI coding accounts",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/avi2d/subquo.git" },
   "type": "module",
   "bin": { "subquo": "src/cli.ts" },
   "scripts": {
     "subquo": "bun --config=/dev/null --no-env-file src/cli.ts",
-    "build": "bun build --target=bun src/cli.ts --outfile dist/subquo",
+    "build": "bun build --compile --bytecode --format=esm --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/cli.ts --outfile dist/subquo",
+    "pack:npm": "bun run build && bun --no-env-file scripts/pack.ts",
     "lint": "bun --no-env-file scripts/comments.ts && oxlint --deny-warnings src tests scripts",
     "typecheck": "tsc --noEmit",
+    "pretest": "bun run pack:npm",
     "test": "bun test"
   },
   "dependencies": {

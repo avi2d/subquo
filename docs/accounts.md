@@ -36,7 +36,7 @@ The snapshot includes the label, so avoid personal details.
 ## Renew an expired login
 
 1. Confirm that the account is idle.
-1. Run `dist/subquo refresh --renew-idle <id>` with its local label.
+1. Run `subquo refresh --renew-idle <id>` with its local label.
 1. Run a separate refresh to measure quota afterward.
 
 Claude Code and native Codex handle renewal.
@@ -47,7 +47,7 @@ If the vendor tool is still running, let it finish before retrying.
 
 ### No readable subquo snapshot
 
-Run `dist/subquo refresh` and check for errors.
+Run `subquo refresh` and check for errors.
 If another writer holds the lock, refresh exits successfully without replacing the snapshot.
 Check `writtenAt` to see when subquo saved it.
 

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { readFile, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { bundle, cli, sandbox } from "./process"
+import { executable, sandbox } from "./process"
 import { publish, withWriter } from "../src/storage"
 
 test("competing writers skip work while readers see the entire prior snapshot", async () => {
@@ -28,7 +28,7 @@ test("an interrupted snapshot write cannot expose a partial file or keep the wri
   await box.enroll(Array.from({ length: 50 }, (_, i) =>
     `[[accounts]]\nid="sample-${i}"\nprovider="codex"\nlogin={store="file",path=${path}}`).join("\n"))
   const limited = Bun.spawn([
-    "/bin/bash", "-c", 'ulimit -f 1 && exec "$@"', "limited", ...cli, bundle, "refresh",
+    "/bin/bash", "-c", 'ulimit -f 1 && exec "$@"', "limited", executable, "refresh",
   ], { env: box.env, stdin: "ignore", stdout: "ignore", stderr: "ignore" })
   expect(await limited.exited).not.toBe(0)
   expect(await readFile(box.file, "utf8")).toBe(original)
