@@ -1,0 +1,21 @@
+{
+  "name": "@avi2dg/subquo",
+  "private": true,
+  "type": "module",
+  "bin": { "subquo": "src/cli.ts" },
+  "scripts": {
+    "subquo": "bun --no-env-file src/cli.ts",
+    "build": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/cli.ts --outfile dist/subquo",
+    "lint": "oxlint src tests",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "effect": "4.1.6"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "6.0.3",
+    "oxlint": "1.62.0"
+  }
+}
