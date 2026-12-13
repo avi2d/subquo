@@ -41,5 +41,6 @@ Check that `observedAt <= now < validUntil` before using a measurement.
 ## Related topics
 
 - [Renew an expired login](docs/accounts.md#renew-an-expired-login)
+- [Provider quota examples](docs/provider-examples.md)
 - [Troubleshooting](docs/accounts.md#troubleshooting)
 - [The subquo target architecture](docs/architecture.md)
