@@ -39,6 +39,9 @@ The temporary directory isolates the snapshot and the writer lock.
 Do not start a renewal during the comparison.
 The shell removes the temporary report when the block finishes.
 
+Compare the [previous output](images/cli-before.png) with the [local build output](images/cli-after.png) for the same stale measurement.
+The `Observed at` line shows when the collector measured the quota, not when it saved the snapshot.
+
 ## Switch the commands
 
 1. Point the scheduler and readers at the absolute path to the new `dist/subquo`.
