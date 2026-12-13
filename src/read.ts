@@ -1,4 +1,3 @@
-import { lstat, readFile } from "node:fs/promises"
 import { at, decodeSnapshot, type Account } from "./domain"
 
 function notice(days: Account["loginEndsInDays"]) {
@@ -22,11 +21,10 @@ function lines(account: Account, now: number) {
   return result
 }
 
-export async function read(file: string, json: boolean) {
-  if (!(await lstat(file)).isFile()) return
-  const snapshot = decodeSnapshot(await readFile(file, "utf8"))
+export function read(input: string, json: boolean, clock: () => number) {
+  const snapshot = decodeSnapshot(input)
   if (!snapshot) return
   if (json) return JSON.stringify(snapshot)
-  const now = Date.now()
+  const now = clock()
   return [`Snapshot written at ${snapshot.writtenAt}`, ...snapshot.accounts.flatMap(a => lines(a, now))].join("\n")
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env -S bun --config=/dev/null --no-env-file
 import { isAbsolute } from "node:path"
+import { regularFile } from "./files"
 import { paths } from "./paths"
 import { read } from "./read"
 
@@ -18,7 +19,8 @@ async function main() {
   if (!home || !isAbsolute(home)) return fail("An absolute HOME is required.")
   const files = paths(home, Bun.env.XDG_STATE_HOME)
   if (command === "read" && (args.length === 1 || (args.length === 2 && flag === "--json"))) {
-    const output = await read(files.snapshot, flag === "--json").catch(() => undefined)
+    const input = await regularFile(files.snapshot).catch(() => undefined)
+    const output = input && read(input, flag === "--json", Date.now)
     if (!output) return fail("No readable subquo snapshot.")
     await Bun.write(Bun.stdout, output + "\n")
     return
