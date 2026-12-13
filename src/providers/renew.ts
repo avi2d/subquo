@@ -3,6 +3,7 @@ import { createInterface } from "node:readline"
 import { Schema as S } from "effect"
 import { decoder } from "./shared"
 
+const notification = decoder(S.fromJsonString(S.Struct({ method: S.NonEmptyString })))
 const reply = decoder(S.fromJsonString(S.Struct({
   id: S.Int, result: S.optionalKey(S.Struct({
     account: S.optionalKey(S.NullOr(S.Struct({ type: S.String }))),
@@ -31,7 +32,10 @@ export async function renewCodex(env: Record<string, string>, directory: string)
     await send({ id: 1, method: "initialize", params: { clientInfo: { name: "subquo", version: "1" } } })
     for await (const line of createInterface({ input: Readable.from(child.stdout) })) {
       const rpc = reply(line)
-      if (!rpc) continue
+      if (!rpc) {
+        if (notification(line)) continue
+        break
+      }
       if (rpc.id === 1 && !requested) {
         if (!rpc.result) break
         await send({ method: "initialized" })
@@ -39,6 +43,8 @@ export async function renewCodex(env: Record<string, string>, directory: string)
         requested = true
       } else if (rpc.id === 2 && requested) {
         accepted = rpc.result?.account?.type === "chatgpt"
+        break
+      } else {
         break
       }
     }

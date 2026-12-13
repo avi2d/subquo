@@ -28,6 +28,16 @@ login={store="file",path=${JSON.stringify(file)}}`)
     if (process.env.CODEX_HOME !== home) process.exit(2)
     if (!process.argv.includes("app-server")) process.exit(3)
     const input = (await import("node:readline")).createInterface({ input: process.stdin })
+    if (existsSync(home + "/malformed")) {
+      console.log("{invalid")
+      const timeout = setTimeout(() => {
+        writeFileSync(home + "/stalled", "1")
+        process.exit(1)
+      }, 1000)
+      for await (const _line of input) {}
+      clearTimeout(timeout)
+      process.exit(0)
+    }
     let ready = false
     for await (const line of input) {
       const rpc = JSON.parse(line)
@@ -41,6 +51,15 @@ login={store="file",path=${JSON.stringify(file)}}`)
   `, { mode: 0o700 })
   return { file, started }
 }
+
+test("a malformed reply closes the RPC input instead of leaving both processes waiting", async () => {
+  await using box = await sandbox()
+  const { file } = await setup(box)
+  await writeFile(file, JSON.stringify(native(1)))
+  await writeFile(join(box.home, "malformed"), "")
+  expect(await box.run(args)).toEqual({ exit: 1, out: "auth_unverified\n", err: "" })
+  expect(existsSync(join(box.home, "stalled"))).toBe(false)
+})
 
 test("mixed credentials cannot start a second login or call a provider", async () => {
   await using box = await sandbox()
