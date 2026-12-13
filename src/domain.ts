@@ -23,6 +23,8 @@ function distinct(items: readonly { readonly id: string }[]) {
   return new Set(items.map(item => item.id)).size === items.length
 }
 
+export const Limits = S.NonEmptyArray(Reported).check(S.makeFilter(distinct))
+export type Limits = typeof Limits.Type
 const Windows = S.NonEmptyArray(S.Union([Reported, Absent])).check(S.makeFilter(distinct))
 export type Windows = typeof Windows.Type
 const measurement = { source: S.Literal("provider"), observedAt: Timestamp, windows: Windows }
