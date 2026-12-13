@@ -1,4 +1,4 @@
-#!/usr/bin/env -S bun --no-env-file
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
 import { isAbsolute } from "node:path"
 import { paths } from "./paths"
 import { read } from "./read"
