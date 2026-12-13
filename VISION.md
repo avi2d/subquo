@@ -1,50 +1,52 @@
 # Vision
 
-Every paid AI coding account a person names reports how much it has left, in one file any tool can read.
-It serves people who run agent work across several paid subscriptions and pick an account before each job.
-It owns the read of each named account's quota windows, and the one snapshot that holds them.
+People can see how much quota remains on each named AI coding account without mistaking missing information for spare capacity.
+This matters to people who run coding agents across several paid accounts and decide where to start each job.
+subquo reports only what it can establish about accounts on the local machine.
 
-## Report, never route
+## Report evidence, not recommendations
 
-- It allows a reader to see each window's percent left and reset time.
-  It forbids subquo picking an account, a floor or a spend order.
-  Each reading tool keeps its own rules.
+- Preserve the meaning and scope of each limit.
+  Never rank accounts, declare a job feasible or decide how much quota a job needs.
+  Each reader must supply its own policy.
 
-## Read a login, never own it
+## Respect the account boundary
 
-- It allows reading a login in memory and asking the vendor's tool to renew it.
-  It forbids writing or switching a login and leaves sign-in to you.
+- Treat the owner's explicit choice of account as the boundary of consent.
+  Never substitute another identity, even when it works.
+  An ambiguous account can go unmeasured.
 
-## No secret leaves the read
+## Leave authority over sign-in with the owner
 
-- It allows only listed fields and safe error codes in output.
-  It forbids a token, a raw vendor response or a login path in the snapshot, errors, logs or test files.
-  A failed read gives less detail.
+- Let the owner decide when the vendor may renew an idle login.
+  Measuring quota never authorizes a change to a login.
+  An expired login can leave quota unknown until the owner acts.
 
-## Unknown is never full
+## Prefer privacy to diagnostic detail
 
-- It allows a fresh reading as evidence for a pick.
-  It forbids counting a stale, missing or unchecked reading as room.
-  A pick may pass over an account that still has room.
+- Disclose only what a reader needs to interpret a measurement.
+  Never expose a credential, a private account identity or arbitrary vendor text.
+  A failure can give less detail than the vendor supplied.
 
-## Every account is named
+## Distinguish uncertainty from capacity
 
-- It allows only the accounts an explicit account list names.
-  It forbids guessing an account from a default login or reading another account's login in its place.
-  Each machine's owner writes the list by hand.
+- Treat a current measurement as evidence only for the limits it covers.
+  Never turn an unknown limit, an expired measurement or a scheduled reset into proof of available quota.
+  A reader may pass over an account that still has room.
 
-## A read never waits on a vendor
+## Keep access independent of collection
 
-- It allows `subquo read` to print the last complete snapshot without the network.
-  It forbids a read that waits on a vendor, a lock or a password prompt.
-  Readings may be as old as the refresh interval.
+- Let readers see the last complete report even when a provider is unreachable.
+  Never make access depend on collection finishing.
+  A reader may see older data and must be able to tell its age.
 
 ## Scope
 
-- Signing in and renewing a login belong to each vendor's own tool, and subquo only reads the login that tool saved.
-- Picking an account, its floors and its spend order belong to the scheduler or dashboard that reads the snapshot.
-- Session token counts and cost reports belong to usage trackers, and subquo reads only what a subscription has left.
-- Running the refresh on a timer belongs to the machine's own scheduler, and subquo runs no service of its own.
+- The scheduler chooses the account, minimum quota and spending order for each job.
+- The machine's scheduler decides when to collect quota.
+- External tools move reports between machines, identify their sources and decide whether two reports describe the same subscription.
+- Vendor tools own sign-in, credential storage and renewal.
+- Usage trackers count tokens and estimate costs.
 
-A change aligns when it makes one account's reading more truthful about what is left, how old it is or why it is missing.
-A change should be resisted when it makes subquo keep a secret, start a login or decide for the tools that read it.
+A change aligns when it makes reported quota, its age or the reason it is missing more trustworthy.
+A change should be resisted when it makes subquo choose where work runs, manage logins or conceal uncertainty.

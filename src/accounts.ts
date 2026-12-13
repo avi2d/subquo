@@ -1,62 +1,39 @@
-import { Effect, FileSystem, Schema } from "effect";
-import { Label } from "./index";
+import { lstat, readFile } from "node:fs/promises"
+import { join } from "node:path"
+import { Option, Schema as S } from "effect"
+import { Label } from "./domain"
 
-const AbsolutePath = Schema.String.check(Schema.isPattern(/^\/[^\0]*[^/\0]$/u));
-const ClaudeFile = Schema.Struct({
-  store: Schema.Literal("file"),
-  path: AbsolutePath.check(Schema.isPattern(/\/\.credentials\.json$/u)),
-});
-const CodexFile = Schema.Struct({
-  store: Schema.Literal("file"),
-  path: AbsolutePath.check(Schema.isPattern(/\/auth\.json$/u)),
-});
-const OpenCodeFile = Schema.Struct({
-  store: Schema.Literal("file"),
-  path: AbsolutePath.check(Schema.isPattern(/\/opencode\/auth\.json$/u)),
-});
-const Keychain = Schema.Struct({
-  store: Schema.Literal("macos-keychain"),
-  config_dir: AbsolutePath,
-  service: Schema.NonEmptyString,
-});
+const path = S.String.check(S.isPattern(/^\/(?:[^/\p{Cc}]+\/)*[^/\p{Cc}]+$/u),
+  S.makeFilter(s => !s.split("/").some(part => part === "." || part === "..")))
+const file = (suffix: string) => S.Struct({
+  store: S.Literal("file"), path: path.check(S.makeFilter(value => value.endsWith(suffix))),
+})
+export const defaultService = "Claude Code-credentials"
+const Keychain = S.Struct({
+  store: S.Literal("macos-keychain"), config_dir: path, service: S.NonEmptyString,
+}).check(S.makeFilter(({ config_dir, service }) => {
+  if (service === defaultService) return config_dir === join(Bun.env.HOME ?? "", ".claude")
+  const hash = Bun.CryptoHasher.hash("sha256", config_dir.normalize("NFC"), "hex").slice(0, 8)
+  return service === defaultService + "-" + hash
+}))
+export type Keychain = typeof Keychain.Type
+const Entry = S.Union([
+  S.Struct({ id: Label, provider: S.Literal("claude"), login: S.Union([file("/.credentials.json"), Keychain]) }),
+  S.Struct({ id: Label, provider: S.Literal("codex"), login: file("/auth.json") }),
+  S.Struct({ id: Label, provider: S.Literal("opencode-go"), login: file("/opencode/auth.json") }),
+])
+export type Entry = typeof Entry.Type
+const Config = S.Struct({ accounts: S.Array(Entry) }).check(S.makeFilter(({ accounts }) =>
+  new Set(accounts.map(a => a.id)).size === accounts.length))
+const parse = S.decodeUnknownOption(Config, { onExcessProperty: "error" })
 
-export const claudeDefaultKeychainService = "Claude Code-credentials";
-
-export function validClaudeKeychainService(login: {
-  readonly config_dir: string;
-  readonly service: string;
-}): boolean {
-  if (login.service === claudeDefaultKeychainService) return true;
-  const hash = Bun.CryptoHasher.hash("sha256", login.config_dir.normalize("NFC"), "hex").slice(0, 8);
-  return login.service === `${claudeDefaultKeychainService}-${hash}`;
-}
-
-const AccountEntry = Schema.Union([
-  Schema.Struct({
-    id: Label,
-    provider: Schema.Literal("claude"),
-    login: Schema.Union([ClaudeFile, Keychain]),
-  }),
-  Schema.Struct({ id: Label, provider: Schema.Literal("codex"), login: CodexFile }),
-  Schema.Struct({ id: Label, provider: Schema.Literal("opencode-go"), login: OpenCodeFile }),
-]);
-export type EnrolledAccount = typeof AccountEntry.Type;
-const AccountList = Schema.Struct({ accounts: Schema.Array(AccountEntry) }).check(
-  Schema.makeFilter(({ accounts }) => new Set(accounts.map(({ id }) => id)).size === accounts.length),
-);
-
-class InvalidAccountList extends Schema.TaggedError<InvalidAccountList>()("InvalidAccountList", {}) {}
-
-const invalidAccountList = () => new InvalidAccountList();
-const decodeAccountList = Schema.decodeUnknownEffect(AccountList, { onExcessProperty: "error" });
-
-export const loadAccounts = Effect.fnUntraced(function*(path: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const info = yield* fs.stat(path).pipe(Effect.mapError(invalidAccountList));
-  if (info.type !== "File" || (info.mode & 0o777) !== 0o600) {
-    return yield* invalidAccountList();
+export async function accounts(file: string) {
+  try {
+    const info = await lstat(file)
+    if (!info.isFile() || (info.mode & 0o777) !== 0o600) return
+    const config = parse(Bun.TOML.parse(await readFile(file, "utf8")))
+    return Option.getOrUndefined(config)?.accounts
+  } catch {
+    return undefined
   }
-  const toml = yield* fs.readFileString(path).pipe(Effect.mapError(invalidAccountList));
-  const parsed = yield* Effect.try({ try: (): unknown => Bun.TOML.parse(toml), catch: invalidAccountList });
-  return yield* decodeAccountList(parsed).pipe(Effect.mapError(invalidAccountList));
-});
+}
