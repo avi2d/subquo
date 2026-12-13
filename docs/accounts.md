@@ -28,7 +28,7 @@ The snapshot includes the label, so avoid personal details.
 
 | Provider | What to put in `login` |
 | --- | --- |
-| `codex` | Name the native Codex or Pi file ending in `auth.json`. A file with both formats gives `auth_unverified`. |
+| `codex` | Name the native Codex `auth.json` or the Pi `auth.json` with an `openai-codex` entry. A file with both formats gives `auth_unverified`. |
 | `claude` on Linux | Name the Claude Code file ending in `.credentials.json`. |
 | `claude` on macOS | Set `store` to `macos-keychain`. Supply the absolute `config_dir` and the matching Keychain `service` instead of `path`. |
 | `opencode-go` | Name the file ending in `opencode/auth.json` that contains the Go key. |
@@ -40,7 +40,7 @@ The snapshot includes the label, so avoid personal details.
 1. Run a separate refresh to measure quota afterward.
 
 Claude Code and native Codex handle renewal.
-Pi and OpenCode Go return `not_supported`.
+Pi Codex and OpenCode Go return `not_supported`.
 If the vendor tool is still running, let it finish before retrying.
 
 ## Troubleshooting
@@ -50,6 +50,13 @@ If the vendor tool is still running, let it finish before retrying.
 Run `dist/subquo refresh` and check for errors.
 If another writer holds the lock, refresh exits successfully without replacing the snapshot.
 Check `writtenAt` to see when subquo saved it.
+
+### subquo reports `auth_unverified` for a Pi login
+
+Pi stores its direct ChatGPT login under `openai`, separately from `openai-codex`.
+If the file contains only the direct login, subquo sends no request.
+[OpenAI does not support reading remaining quota with this login](https://github.com/openai/sign-in-with-chatgpt-devkit/issues/3#issuecomment-5936080960).
+Check [Usage in ChatGPT settings](https://chatgpt.com/settings/usage) for the limit that applies to Pi.
 
 ### An account shows unavailable
 
