@@ -62,8 +62,39 @@ jobs:
         with:
           name: "platform-${{ matrix.runner }}"
       - run: npm publish --access public --ignore-scripts --provenance ./*.tgz
-  cli:
+  verify-platforms:
+    strategy:
+      matrix:
+        runner:
+          - ubuntu-latest
+          - macos-latest
+      fail-fast: false
     needs: platforms
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: "platform-${{ matrix.runner }}"
+      - name: Check that npm serves the tested archive
+        shell: bash
+        run: |
+          archives=(./*.tgz)
+          archive=${archives[0]}
+          spec=$(tar -xOzf "$archive" package/package.json | jq -er '"\(.name)@\(.version)"')
+          mkdir registry
+          for attempt in {1..60}; do
+            echo "Downloading $spec from npm (attempt $attempt)"
+            if npm pack "$spec" --ignore-scripts --prefer-online --fetch-retries=0 --pack-destination registry; then
+              cmp "$archive" "registry/${archive#./}"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Could not download $spec from npm"
+          exit 1
+  cli:
+    needs: verify-platforms
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
