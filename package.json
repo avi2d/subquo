@@ -1,7 +1,7 @@
 {
   "name": "@avi2dg/subquo",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Read the remaining quota on your AI coding accounts",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/avi2d/subquo.git" },
