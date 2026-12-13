@@ -8,10 +8,17 @@ Keep the installed command available until you have checked the new report.
 
 ## Before you begin
 
-- [Build subquo](../README.md#install) in a separate directory.
+- Install the Bun version in [.bun-version](../.bun-version).
+- Use a full Git checkout so the build can read the release history.
 - Record the command and environment your scheduler and readers use.
 - Check your [account list](accounts.md) for unknown fields, duplicate labels and paths with relative components.
 - Wait for any login renewal to finish.
+
+## Build from source
+
+1. From the repository root, run `bun install --frozen-lockfile`.
+1. Run `bun run build`.
+1. Run `dist/subquo --help` to check the binary.
 
 ## Compare the reports
 

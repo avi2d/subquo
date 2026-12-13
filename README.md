@@ -7,25 +7,25 @@ You decide which account to use.
 
 ## Before you begin
 
-- Install the Bun version in [.bun-version](.bun-version) and keep it on your `PATH`.
+- Install Node.js with npm on macOS with Apple silicon or on Linux x64 with glibc.
 - Sign in with the vendor tool for each account you want to measure.
 
 ## Install
 
-From the repository root:
+1. Run `npm install -g @avi2dg/subquo`.
+1. Run `subquo --help` to see the commands.
 
-1. Run `bun install --frozen-lockfile`.
-1. Run `bun run build`.
-1. Run `dist/subquo --help` to see the commands.
+npm installs the binary for your platform.
+You do not need to install Bun.
 
 ## Check your quota
 
 1. [Set up an account](docs/accounts.md) for each login you want to measure.
-1. Run `dist/subquo refresh` to request usage and save the snapshot.
-1. Run `dist/subquo read` to see which measurements are current.
+1. Run `subquo refresh` to request usage and save the snapshot.
+1. Run `subquo read` to see which measurements are current.
 1. Compare the first report with the vendor tool before relying on it.
 
-Use `dist/subquo read --json` to get the report as published.
+Use `subquo read --json` to get the report as published.
 A saved `fresh` status describes the time of publication.
 Check that `observedAt <= now < validUntil` before using a measurement.
 
@@ -40,7 +40,7 @@ Check that `observedAt <= now < validUntil` before using a measurement.
 
 ## Related topics
 
-- [Switch to a local build or restore the installed command](docs/switch.md)
+- [Build from source or restore the installed command](docs/switch.md)
 - [Renew an expired login](docs/accounts.md#renew-an-expired-login)
 - [Provider quota examples](docs/provider-examples.md)
 - [Troubleshooting](docs/accounts.md#troubleshooting)
