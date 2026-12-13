@@ -6,7 +6,7 @@
   "scripts": {
     "subquo": "bun --config=/dev/null --no-env-file src/cli.ts",
     "build": "bun build --target=bun src/cli.ts --outfile dist/subquo",
-    "lint": "oxlint src tests",
+    "lint": "bun --no-env-file scripts/comments.ts && oxlint --deny-warnings src tests scripts",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },
