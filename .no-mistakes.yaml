@@ -1,3 +1,0 @@
-commands:
-  prepare: bun install --frozen-lockfile
-  lint: bun run lint && bun run typecheck
