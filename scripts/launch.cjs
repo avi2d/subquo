@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const { spawnSync } = require("node:child_process")
-const { name, version, optionalDependencies } = require("../package.json")
+const { name, version, optionalDependencies } = require("./package.json")
 
 const platform = `${process.platform}-${process.arch}`
 const dependency = `${name}-${platform}`

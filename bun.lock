@@ -4,9 +4,11 @@
   "workspaces": {
     "": {
       "name": "@avi2dg/subquo",
+      "dependencies": {
+        "effect": "4.1.6",
+      },
       "devDependencies": {
         "@types/bun": "1.4.5",
-        "effect": "4.1.6",
         "oxlint": "1.62.0",
         "typescript": "6.0.3",
       },

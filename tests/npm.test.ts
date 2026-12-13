@@ -1,22 +1,13 @@
 import { $ } from "bun"
 import { expect, test } from "bun:test"
-import { copyFile, mkdir, symlink, writeFile } from "node:fs/promises"
-import { join, resolve } from "node:path"
-import { bin, name, version } from "../package.json"
-import { executable, sandbox } from "./process"
+import { symlink } from "node:fs/promises"
+import { join } from "node:path"
+import { sandbox } from "./process"
 
-test("the npm command runs the versioned binary without Bun and preserves a failed read", async () => {
+test("the installed npm archives work without Bun and preserve a failed read", async () => {
   await using box = await sandbox()
-  const dependency = `${name}-${process.platform}-${process.arch}`
-  const platform = join(box.home, "node_modules", dependency)
-  const command = join(box.home, bin.subquo)
-  await mkdir(platform, { recursive: true })
-  await mkdir(join(box.home, "scripts"))
-  await copyFile(bin.subquo, command)
-  await writeFile(join(box.home, "package.json"), JSON.stringify({
-    name, version, optionalDependencies: { [dependency]: version },
-  }))
-  await symlink(resolve(executable), join(platform, `subquo-${version}`))
+  await $`npm install --prefix ${box.home} --cache ${box.home}/cache --offline --ignore-scripts --no-audit --no-fund ./dist/packages/*/*.tgz`.quiet()
+  const command = join(box.home, "node_modules", ".bin", "subquo")
   const node = (await $`node -p process.execPath`.text()).trim()
   await symlink(node, join(box.home, "node"))
 
