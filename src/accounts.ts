@@ -1,4 +1,5 @@
 import { lstat, readFile } from "node:fs/promises"
+import { join } from "node:path"
 import { Option, Schema as S } from "effect"
 import { Label } from "./domain"
 
@@ -7,11 +8,15 @@ const path = S.String.check(S.isPattern(/^\/(?:[^/\p{Cc}]+\/)*[^/\p{Cc}]+$/u),
 const file = (suffix: string) => S.Struct({
   store: S.Literal("file"), path: path.check(S.makeFilter(value => value.endsWith(suffix))),
 })
+export const defaultService = "Claude Code-credentials"
 const Keychain = S.Struct({
   store: S.Literal("macos-keychain"), config_dir: path, service: S.NonEmptyString,
-})
+}).check(S.makeFilter(({ config_dir, service }) => {
+  if (service === defaultService) return config_dir === join(Bun.env.HOME ?? "", ".claude")
+  const hash = Bun.CryptoHasher.hash("sha256", config_dir.normalize("NFC"), "hex").slice(0, 8)
+  return service === defaultService + "-" + hash
+}))
 export type Keychain = typeof Keychain.Type
-export const defaultService = "Claude Code-credentials"
 const Entry = S.Union([
   S.Struct({ id: Label, provider: S.Literal("claude"), login: S.Union([file("/.credentials.json"), Keychain]) }),
   S.Struct({ id: Label, provider: S.Literal("codex"), login: file("/auth.json") }),

@@ -3,7 +3,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { sandbox } from "./process"
 
-test("refresh never mixes three logins, retries a 429, leaks a marker or borrows stale data", async () => {
+test("refresh never retries a 429, leaks a marker, borrows stale data or collects from an invalid list", async () => {
   await using box = await sandbox()
   const marker = crypto.randomUUID()
   const config: string[] = []
@@ -75,6 +75,15 @@ login={store="file",path=${JSON.stringify(file)}}`)
   expect(saved.accounts[4].observation.code).toBe("auth_unverified")
   expect(await readFile(count, "utf8")).toBe("1")
   expect(text.out).toContain("75% left")
+  await box.enroll(config.join("\n") + `
+[[accounts]]
+id="invalid"
+provider="claude"
+login={store="macos-keychain",config_dir="/synthetic",service="wrong"}`)
+  expect((await box.run(["refresh"], mock)).exit).toBe(1)
+  expect(await readFile(count, "utf8")).toBe("1")
+  expect(await readFile(box.file, "utf8")).toBe(raw)
+  await box.enroll(config.join("\n"))
   await writeFile(mock, 'globalThis.fetch=async()=>{throw new DOMException("timeout","TimeoutError")}')
   expect((await box.run(["refresh"], mock)).exit).toBe(0)
   const retry = JSON.parse(await readFile(box.file, "utf8"))
