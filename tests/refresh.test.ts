@@ -3,6 +3,39 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { sandbox } from "./process"
 
+test("the same label cannot import quota from another installation or a reassigned login", async () => {
+  await using first = await sandbox()
+  await using second = await sandbox()
+  const file = join(first.home, "auth.json")
+  await writeFile(file, JSON.stringify({ tokens: { access_token: crypto.randomUUID() } }))
+  const entry = (path: string) => `[[accounts]]
+id="example"
+provider="codex"
+login={store="file",path=${JSON.stringify(path)}}`
+  await first.enroll(entry(file))
+  const missing = entry(join(second.home, "auth.json"))
+  await second.enroll(missing)
+  const mock = join(first.home, "network.ts")
+  await writeFile(mock, 'globalThis.fetch=async()=>Response.json({rate_limit:{primary_window:{used_percent:25}}})')
+  for (const box of [first, second]) expect((await box.run(["refresh"], mock)).exit).toBe(0)
+  const unavailable = [{
+    id: "example", provider: "codex", observation: { status: "unavailable", code: "auth_required" },
+  }]
+  expect(JSON.parse((await second.run(["read", "--json"])).out).accounts).toEqual(unavailable)
+  expect((await first.run(["read"])).out).toContain("75% left")
+  await first.enroll(missing)
+  expect((await first.run(["refresh"], mock)).exit).toBe(0)
+  const raw = await readFile(first.file, "utf8")
+  const saved = JSON.parse(raw)
+  expect(saved).toEqual({ version: "subquo.v1", writtenAt: expect.any(String), accounts: unavailable })
+  await rm(first.list)
+  expect(JSON.parse((await first.run(["read", "--json"])).out)).toEqual(saved)
+  expect((await first.run(["read"])).out).toContain("example: unavailable (auth_required)")
+  await first.enroll("accounts=[]")
+  expect((await first.run(["refresh"], mock)).exit).toBe(0)
+  expect(JSON.parse(await readFile(first.file, "utf8")).accounts).toEqual([])
+})
+
 test("a forbidden usage endpoint does not prove that the account needs sign-in", async () => {
   await using box = await sandbox()
   const folder = join(box.home, "opencode")
