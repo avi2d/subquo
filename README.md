@@ -40,6 +40,7 @@ Check that `observedAt <= now < validUntil` before using a measurement.
 
 ## Related topics
 
+- [Switch to a local build or restore the installed command](docs/switch.md)
 - [Renew an expired login](docs/accounts.md#renew-an-expired-login)
 - [Provider quota examples](docs/provider-examples.md)
 - [Troubleshooting](docs/accounts.md#troubleshooting)
