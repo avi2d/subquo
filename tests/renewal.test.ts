@@ -88,21 +88,36 @@ test("a malformed reply closes the RPC input instead of leaving both processes w
   expect(existsSync(join(box.home, "stalled"))).toBe(false)
 })
 
+async function expectNoLogin(box: Awaited<ReturnType<typeof sandbox>>, started: string) {
+  const mock = join(box.home, "offline.ts")
+  await writeFile(mock, 'globalThis.fetch=async()=>{await Bun.write(process.env.HOME+"/network","1");throw Error()}')
+  expect((await box.run(["refresh"], mock)).exit).toBe(0)
+  expect(JSON.parse((await box.run(["read", "--json"])).out).accounts[0].observation).toEqual({
+    status: "unavailable", code: "auth_unverified",
+  })
+  expect(await box.run(args, mock)).toEqual({ exit: 1, out: "auth_unverified\n", err: "" })
+  expect(existsSync(join(box.home, "network"))).toBe(false)
+  expect(existsSync(started)).toBe(false)
+}
+
+test("Pi's direct ChatGPT login cannot substitute for Codex or reach its usage API", async () => {
+  await using box = await sandbox()
+  const { file, started } = await setup(box)
+  const openai = {
+    type: "oauth", access: crypto.randomUUID(), refresh: crypto.randomUUID(), expires: Date.now() + 60000,
+    clientId: crypto.randomUUID(), scopes: ["chatgpt.tokens.use.direct"],
+  }
+  await writeFile(file, JSON.stringify({ openai }))
+  await expectNoLogin(box, started)
+})
+
 test("a conflicting or missing Pi account claim cannot trigger a request or renewal", async () => {
   await using box = await sandbox()
   const { file, started } = await setup(box)
   const login = piLogin("example")
-  const mock = join(box.home, "offline.ts")
-  await writeFile(mock, 'globalThis.fetch=async()=>{await Bun.write(process.env.HOME+"/network","1");throw Error()}')
   for (const access of [piLogin("different").access, accessToken({}), crypto.randomUUID()]) {
     await writeFile(file, JSON.stringify({ "openai-codex": { ...login, access } }))
-    expect((await box.run(["refresh"], mock)).exit).toBe(0)
-    expect(JSON.parse((await box.run(["read", "--json"])).out).accounts[0].observation).toEqual({
-      status: "unavailable", code: "auth_unverified",
-    })
-    expect(existsSync(join(box.home, "network"))).toBe(false)
-    expect(await box.run(args)).toEqual({ exit: 1, out: "auth_unverified\n", err: "" })
-    expect(existsSync(started)).toBe(false)
+    await expectNoLogin(box, started)
   }
 })
 
@@ -111,12 +126,7 @@ test("mixed credentials cannot start a second login or call a provider", async (
   const { file, started } = await setup(box)
   const pi = piLogin("example")
   await writeFile(file, JSON.stringify({ "openai-codex": pi, ...native(1) }))
-  const mock = join(box.home, "offline.ts")
-  await writeFile(mock, 'globalThis.fetch=async()=>{await Bun.write(process.env.HOME+"/network","1");throw Error()}')
-  expect((await box.run(["refresh"], mock)).exit).toBe(0)
-  expect(JSON.parse((await box.run(["read", "--json"])).out).accounts[0].observation.code).toBe("auth_unverified")
-  expect(existsSync(join(box.home, "network"))).toBe(false)
-  expect(await box.run(args)).toEqual({ exit: 1, out: "auth_unverified\n", err: "" })
+  await expectNoLogin(box, started)
   await writeFile(file, JSON.stringify({ "openai-codex": pi }))
   expect((await box.run(args)).out).toBe("not_supported\n")
   await writeFile(file, JSON.stringify(native(Date.now() / 1000 + 600)))
