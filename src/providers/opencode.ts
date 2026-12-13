@@ -6,7 +6,7 @@ const amount = S.optionalKey(S.NullOr(Percent))
 const duration = S.optionalKey(seconds)
 const Bucket = S.optionalKey(S.NullOr(S.Struct({
   percentRemaining: amount, remainingPercent: amount, percent: amount, percentUsed: amount,
-  usedPercent: amount, usagePercent: amount, status: S.optionalKey(S.String),
+  usedPercent: amount, usagePercent: amount, status: S.optionalKey(S.Literals(["ok", "rate-limited"])),
   resetsAt: optional, resetAt: optional, reset_at: optional, nextResetTime: optional,
   resetInSec: optional, reset_in_sec: optional,
   windowSeconds: duration, window_seconds: duration, cycleSeconds: duration, cycle_seconds: duration,
@@ -26,14 +26,20 @@ export function openCode(raw: unknown, now: number) {
     if (entries.length > 1) return
     const b = entries[0]
     if (!b) continue
-    const used = b.percent ?? b.percentUsed ?? b.usedPercent ?? b.usagePercent
-    const remaining = b.percentRemaining ?? b.remainingPercent
-    const percentLeft = remaining ?? (used != null ? 100 - used : b.status?.toLowerCase() === "rate-limited" ? 0 : undefined)
-    if (percentLeft === undefined) return
-    const length = b.windowSeconds ?? b.window_seconds ?? b.cycleSeconds ?? b.cycle_seconds ??
-      b.durationSeconds ?? b.duration_seconds ?? b.periodSeconds ?? b.period_seconds
+    const remaining = new Set([b.percentRemaining, b.remainingPercent].filter(n => n != null))
+    for (const used of [b.percent, b.percentUsed, b.usedPercent, b.usagePercent]) {
+      if (used != null) remaining.add(100 - used)
+    }
+    if (b.status === "rate-limited") remaining.add(0)
+    const [percentLeft] = remaining
+    if (remaining.size !== 1 || percentLeft === undefined) return
+    const durations = new Set([
+      b.windowSeconds, b.window_seconds, b.cycleSeconds, b.cycle_seconds,
+      b.durationSeconds, b.duration_seconds, b.periodSeconds, b.period_seconds,
+    ].filter(n => n !== undefined))
+    if (durations.size > 1) return
     result.push({
-      id: name === "rolling" && length === 18000 ? "five-hour" : name,
+      id: name === "rolling" && durations.has(18000) ? "five-hour" : name,
       scope: "all", percentLeft,
       resetsAt: reset(b.resetsAt ?? b.resetAt ?? b.reset_at ?? b.nextResetTime, b.resetInSec ?? b.reset_in_sec, now),
     })

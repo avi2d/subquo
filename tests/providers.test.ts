@@ -25,6 +25,17 @@ test("unknown Claude scopes and invalid percentages cannot leave just the usable
   ]) expect(claude({ limits: [limit], seven_day: { utilization: 0 } }, now)).toBeUndefined()
 })
 
+test("OpenCode cannot report spare quota for a blocked month or conflicting counters", () => {
+  const meter = (percent: number, status = "ok") => ({ percent, status, resetsAt: reset })
+  const usage = { rolling: meter(42), weekly: meter(18), monthly: meter(100, "rate-limited") }
+  expect(openCode({ usage }, now)?.map(w => w.percentLeft)).toEqual([58, 82, 0])
+  for (const monthly of [
+    meter(42, "rate-limited"), meter(42, "unknown"),
+    { ...meter(42), percentRemaining: 81 }, { ...meter(42), percentUsed: 0 },
+    { ...meter(42), windowSeconds: 18000, cycleSeconds: 3600 },
+  ]) expect(openCode({ usage: { ...usage, monthly } }, now)).toBeUndefined()
+})
+
 test("OpenCode keeps remaining quota as reported, subtracts usage and respects a rate-limited month", () => {
   const usage = {
     rollingUsage: { percentRemaining: 25, windowSeconds: 18000, resetInSec: 3600 },
